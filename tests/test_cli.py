@@ -10,7 +10,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from mcplint.cli import main
+from mcplint.cli import _supports_color, format_budget_report, format_check_result, main
+from mcplint.core import BudgetReport, CheckResult, Severity
 
 
 class CliTests(unittest.TestCase):
@@ -115,6 +116,76 @@ class CliTests(unittest.TestCase):
             self.assertIn("Token Budget Breakdown", out)
             self.assertIn("ping", out)
             self.assertIn("PASS", out)
+
+    def test_check_sarif_output_and_exit_code(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / ".mcp.json"
+            cfg.write_text(
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            "leaky": {
+                                "url": "http://remote.example.com/mcp",
+                                "env": {"OPENAI_API_KEY": "sk-proj-1234567890abcdefghijklmnop"},
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = main(["check", str(cfg), "--format", "sarif"])
+            self.assertEqual(rc, 1)
+            sarif = json.loads(buf.getvalue())
+            self.assertEqual(sarif["version"], "2.1.0")
+            results = sarif["runs"][0]["results"]
+            self.assertEqual({r["ruleId"] for r in results}, {"W007", "E012"})
+
+    def test_no_color_env_disables_ansi_even_on_tty(self) -> None:
+        res = CheckResult(files_checked=[".mcp.json"], servers_checked=1)
+        res.add("W007", Severity.WARNING, "Plaintext HTTP URL.", ".mcp.json", server="remote", field="url")
+        budget = BudgetReport(source="tools.json", total_tokens=10)
+
+        with patch.object(sys.stdout, "isatty", return_value=True):
+            with patch.dict(os.environ, {"NO_COLOR": "1", "TERM": "xterm-256color"}, clear=False):
+                self.assertFalse(_supports_color())
+                self.assertNotIn("\033[", format_check_result(res))
+                self.assertNotIn("\033[", format_budget_report(budget))
+
+            with patch.dict(os.environ, {"NO_COLOR": "", "TERM": "xterm-256color"}, clear=False):
+                self.assertTrue(_supports_color())
+                self.assertIn("\033[", format_check_result(res))
+
+            with patch.dict(os.environ, {"NO_COLOR": "", "TERM": "dumb"}, clear=False):
+                self.assertFalse(_supports_color())
+                self.assertNotIn("\033[", format_check_result(res))
+
+    def test_auto_discovery_vscode_and_windsurf_via_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".vscode").mkdir()
+            (root / ".vscode" / "mcp.json").write_text(
+                json.dumps({"servers": {"docs": {"url": "https://mcp.example.com/docs"}}}),
+                encoding="utf-8",
+            )
+            (root / ".windsurf").mkdir()
+            (root / ".windsurf" / "mcp.json").write_text(
+                json.dumps({"mcpServers": {"search": {"url": "https://mcp.example.com/search"}}}),
+                encoding="utf-8",
+            )
+            old_cwd = Path.cwd()
+            try:
+                os.chdir(root)
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    rc = main(["--format", "json"])
+            finally:
+                os.chdir(old_cwd)
+            self.assertEqual(rc, 0)
+            payload = json.loads(buf.getvalue())
+            self.assertEqual(payload["servers_checked"], 2)
+            self.assertEqual(len(payload["files_checked"]), 2)
 
 
 if __name__ == "__main__":

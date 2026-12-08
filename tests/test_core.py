@@ -38,6 +38,19 @@ class DiscoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(discover_configs(Path(tmp)), [])
 
+    def test_discovers_vscode_and_windsurf_configs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_json(root / ".vscode" / "mcp.json", {"servers": {}})
+            _write_json(root / ".windsurf" / "mcp.json", {"mcpServers": {}})
+            _write_json(root / ".codeium" / "windsurf" / "mcp_config.json", {"mcpServers": {}})
+            found = discover_configs(root)
+            names = [p.relative_to(root.resolve()).as_posix() for p in found]
+            self.assertEqual(
+                names,
+                [".vscode/mcp.json", ".windsurf/mcp.json", ".codeium/windsurf/mcp_config.json"],
+            )
+
 
 class CheckerTests(unittest.TestCase):
     def test_valid_stdio_and_http_config_passes(self) -> None:
@@ -222,6 +235,66 @@ class CheckerTests(unittest.TestCase):
                 ("bad-stdio", "E006"), ("bad-args", "E007"),
             }
             self.assertTrue(expected <= codes)
+
+    def test_vscode_servers_and_input_env_placeholders(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = _write_json(
+                Path(tmp) / ".vscode" / "mcp.json",
+                {
+                    "servers": {
+                        "github": {
+                            "command": sys.executable,
+                            "env": {
+                                "GITHUB_TOKEN": "${input:github_token}",
+                                "API_KEY": "${env:MY_API_KEY}",
+                            },
+                        }
+                    }
+                },
+            )
+            res = check_configs([cfg])
+            self.assertEqual((res.servers_checked, res.error_count, res.warning_count), (1, 0, 0))
+
+    def test_to_sarif_schema_rules_and_results(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = _write_json(
+                Path(tmp) / ".mcp.json",
+                {
+                    "mcpServers": {
+                        "remote-a": {"url": "http://api.example.com/mcp"},
+                        "remote-b": {
+                            "url": "http://api2.example.com/mcp",
+                            "headers": {"Authorization": "Bearer ghp_1234567890abcdefghijklmnopqrst"},
+                        },
+                    }
+                },
+            )
+            res = check_configs([cfg])
+            sarif = res.to_sarif(tool_version="0.2.0")
+            self.assertEqual(sarif["version"], "2.1.0")
+            self.assertEqual(sarif["$schema"], "https://json.schemastore.org/sarif-2.1.0.json")
+            self.assertEqual(len(sarif["runs"]), 1)
+            run = sarif["runs"][0]
+            driver = run["tool"]["driver"]
+            self.assertEqual(driver["name"], "mcplint")
+            self.assertEqual(driver["version"], "0.2.0")
+            # Two W007 findings should produce a single deduplicated W007 rule entry
+            rule_ids = [r["id"] for r in driver["rules"]]
+            self.assertEqual(rule_ids, ["W007", "E012"])
+            self.assertEqual(len(run["results"]), 3)
+            levels = {(r["ruleId"], r["level"]) for r in run["results"]}
+            self.assertEqual(levels, {("W007", "warning"), ("E012", "error")})
+            first_loc = run["results"][0]["locations"][0]
+            self.assertTrue(first_loc["physicalLocation"]["artifactLocation"]["uri"].endswith(".mcp.json"))
+            self.assertEqual(first_loc["logicalLocations"][0]["fullyQualifiedName"], "remote-a.url")
+
+    def test_to_sarif_empty_findings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = _write_json(Path(tmp) / ".mcp.json", {"mcpServers": {"ok": {"url": "https://mcp.example.com/sse"}}})
+            sarif = check_configs([cfg]).to_sarif()
+            run = sarif["runs"][0]
+            self.assertEqual(run["tool"]["driver"]["rules"], [])
+            self.assertEqual(run["results"], [])
 
 
 class BudgetTests(unittest.TestCase):
