@@ -54,11 +54,16 @@ pip install git+https://github.com/rfc1180/mcplint.git
 Run against your project (`check` is the default command):
 
 ```bash
-# Auto-discover .mcp.json / mcp.json / .cursor/mcp.json / .vscode/mcp.json
+# Auto-discover .mcp.json / mcp.json / .cursor/mcp.json / .vscode/mcp.json / .windsurf/mcp.json
 mcplint
 
-# Lint specific configs in strict CI mode with JSON output
+# Try right away with the included sample fixtures
+mcplint examples/mcp.json --no-path-check
+mcplint budget examples/tools.json --max-tokens 2000
+
+# Lint specific configs in strict CI mode with JSON or SARIF 2.1.0 output
 mcplint .mcp.json claude_desktop_config.json --strict --format json
+mcplint .mcp.json --format sarif > mcplint.sarif
 
 # Audit token footprint of an MCP tools/list dump (or pipe via stdin)
 mcplint budget tools.json --max-tokens 4000
@@ -71,11 +76,11 @@ Or run as a module without installing a console script: `python -m mcplint`.
 
 ### `mcplint [check] [paths...]`
 
-Validates MCP config files (`mcpServers` or VS Code `servers`). When `paths` are omitted, auto-discovers `.mcp.json`, `mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, and `claude_desktop_config.json` in the current directory.
+Validates MCP config files (`mcpServers` or VS Code `servers`). When `paths` are omitted, auto-discovers `.mcp.json`, `mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.windsurf/mcp.json`, `.codeium/windsurf/mcp_config.json`, and `claude_desktop_config.json` in the current directory. Respects the standard `NO_COLOR` environment variable for plain text output.
 
 | Flag | Description |
 | --- | --- |
-| `--format {text,json}` | Output format (default: `text`). |
+| `--format {text,json,sarif}` | Output format: human-readable `text`, `json`, or SARIF 2.1.0 (`sarif`) for GitHub Code Scanning (default: `text`). |
 | `--strict` | Fail with exit code `2` when warnings are present. |
 | `--no-path-check` | Skip checking whether bare stdio commands exist on `PATH`. |
 
