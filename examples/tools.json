@@ -1,0 +1,68 @@
+{
+  "servers": {
+    "github": [
+      {
+        "name": "list_issues",
+        "description": "List open or closed issues for a GitHub repository with optional label and assignee filters.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "owner": { "type": "string", "description": "Repository owner or organization." },
+            "repo": { "type": "string", "description": "Repository name." },
+            "state": { "type": "string", "enum": ["open", "closed", "all"] }
+          },
+          "required": ["owner", "repo"]
+        }
+      },
+      {
+        "name": "create_issue",
+        "description": "Create a new issue in a GitHub repository.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "owner": { "type": "string" },
+            "repo": { "type": "string" },
+            "title": { "type": "string" },
+            "body": { "type": "string" }
+          },
+          "required": ["owner", "repo", "title"]
+        }
+      },
+      {
+        "name": "search_code",
+        "description": "Search source code across repositories using structured query qualifiers. Supported qualifiers include language, repo, org, path, extension, filename, size, and in:file or in:path. Avoid leading wildcards because they increase latency and reduce ranking quality. For best results combine path filters with explicit language filters, paginate carefully using page and per_page, and inspect rate-limit headers before issuing burst queries. Example queries: repo:org/service language:python def check_configs; org:acme path:src/ filename:cli.py; extension:json mcpServers. When searching monorepos, narrow by top-level directory to keep response payloads concise. Return snippets include matched file paths, repository metadata, and text match fragments. Do not pass raw credentials or personal access tokens inside search queries. Repeat searches with narrower qualifiers if total_count exceeds 1000 results. Additional usage guidance: prefer exact symbol names over broad keywords, quote phrases containing punctuation, exclude generated artifacts or lockfiles using negative qualifiers, and cache repeated queries in the caller when iterating over files. When inspecting configuration files, combine filename and extension qualifiers to locate JSON or YAML manifests quickly without scanning unrelated documentation directories. Always check whether the default branch matches the revision you intend to audit before drawing conclusions from matched lines, and verify paths locally when editing files in a workspace. Keep queries deterministic and concise so automated agents can reliably reproduce findings across CI runs and local developer sessions without exhausting secondary search rate limits or inflating prompt context with noisy matches.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": { "type": "string", "description": "GitHub code search query string." },
+            "per_page": { "type": "integer", "minimum": 1, "maximum": 100 }
+          },
+          "required": ["query"]
+        }
+      }
+    ],
+    "filesystem": [
+      {
+        "name": "read_file",
+        "description": "Read UTF-8 text contents from a file inside the allowed workspace directory.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string" }
+          },
+          "required": ["path"]
+        }
+      },
+      {
+        "name": "listIssues",
+        "description": "List local markdown issue notes stored in the workspace.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "directory": { "type": "string" }
+          }
+        }
+      }
+    ]
+  }
+}
