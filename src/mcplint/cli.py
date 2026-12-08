@@ -13,6 +13,7 @@ from mcplint.budget import analyze_budget_data, analyze_budget_file
 from mcplint.checker import check_configs
 from mcplint.discovery import discover_configs
 from mcplint.formatter import format_budget_report, format_check_result
+from mcplint.mcp_server import serve_stdio
 from mcplint.models import BudgetReport, CheckResult, Finding, Severity
 
 
@@ -87,6 +88,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Treat warnings as failures (exit code 2).",
     )
 
+    subparsers.add_parser(
+        "serve",
+        help="Run mcplint as a zero-dependency MCP stdio server (exposes mcplint_check and mcplint_budget).",
+    )
+
     return parser
 
 
@@ -159,5 +165,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_check(args)
     if args.command == "budget":
         return _run_budget(args)
+    if args.command == "serve":
+        return serve_stdio()
     parser.error(f"Unknown command: {args.command}")
     return 2

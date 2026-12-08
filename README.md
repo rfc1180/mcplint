@@ -101,6 +101,21 @@ Audits an MCP `tools/list` JSON dump (accepts a raw tool array, `{"tools": [...]
 - `B004` (warning): ambiguous tool name collision after normalization (e.g. `get_user` vs `getUser`).
 - `B005` (error): total estimated token count exceeds `--max-tokens`.
 
+## Use as an MCP Server (Cursor / Claude / Codex)
+
+`mcplint` also ships with a built-in zero-dependency MCP stdio server (`mcplint serve`) exposing `mcplint_check` and `mcplint_budget` directly to AI coding agents:
+
+```json
+{
+  "mcpServers": {
+    "mcplint": {
+      "command": "mcplint",
+      "args": ["serve"]
+    }
+  }
+}
+```
+
 ## Exit Codes
 
 | Code | Meaning |
