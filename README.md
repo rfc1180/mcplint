@@ -1,0 +1,114 @@
+# mcplint
+
+Zero-dependency Python CLI linter and token-budget auditor for [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server configurations and `tools/list` schemas.
+
+```text
+$ mcplint check .mcp.json .cursor/mcp.json
+  ERROR   E012  .mcp.json > github > env.GITHUB_TOKEN
+          Hardcoded GitHub personal access token in env.GITHUB_TOKEN.
+          hint: Replace with '${GITHUB_TOKEN}' and inject via your shell or secret manager.
+  WARNING W004  .mcp.json > filesystem > args[2]
+          Overly broad filesystem path '/' passed in args[2].
+          hint: Restrict the server to a specific project directory.
+  WARNING W006  .mcp.json > filesystem > args
+          Unpinned npx package '@modelcontextprotocol/server-filesystem' resolves latest on every run.
+          hint: Pin an explicit version, e.g. '@modelcontextprotocol/server-filesystem@1.0.0'.
+  WARNING W009  .cursor/mcp.json > github
+          Duplicate server name 'github' (previously defined in '.mcp.json').
+          hint: Rename one of the servers to avoid host override ambiguity.
+
+FAIL  Checked 2 file(s), 3 server(s) — 1 error(s), 3 warning(s).
+```
+
+```text
+$ mcplint budget tools.json --max-tokens 2000
+Token Budget Breakdown (estimated)
+  TOOL           SERVER  DESC  SCHEMA  TOTAL
+  ------------------------------------------
+  search_code    github   342     118    463
+  create_issue   github    28      64     95
+  list_repos     github    19      41     63
+
+  WARNING B001  tools.json > github > search_code
+          Tool 'search_code' description is bloated (342 tokens > 300 limit).
+          hint: Trim verbose examples or move reference docs out of the tool schema.
+
+WARN  3 tool(s), 621 / 2000 tokens — 0 error(s), 1 warning(s).
+```
+
+## Install & Quick Start
+
+Requires Python 3.10+ (standard library only, zero runtime dependencies):
+
+```bash
+pip install git+https://github.com/rfc1180/mcplint.git
+```
+
+Run against your project:
+
+```bash
+# Auto-discover .mcp.json / mcp.json / .cursor/mcp.json / .vscode/mcp.json
+mcplint check
+
+# Lint specific configs in strict CI mode with JSON output
+mcplint check .mcp.json claude_desktop_config.json --strict --format json
+
+# Audit token footprint of an MCP tools/list dump (or pipe via stdin)
+mcplint budget tools.json --max-tokens 4000
+cat tools.json | mcplint budget - --max-tokens 4000 --strict
+```
+
+You can also invoke it as a module without installing a console script:
+
+```bash
+python -m mcplint check
+```
+
+## CLI Reference
+
+### `mcplint check [paths...]`
+
+Validates one or more MCP configuration files (`mcpServers` or VS Code `servers`). When `paths` are omitted, auto-discovers `.mcp.json`, `mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, and `claude_desktop_config.json` in the current directory.
+
+| Flag | Description |
+| --- | --- |
+| `--format {text,json}` | Output format (default: `text`). |
+| `--strict` | Fail with exit code `2` when warnings are present. |
+| `--no-path-check` | Skip checking whether bare stdio commands exist on `PATH`. |
+
+**Checks performed:**
+- **Structure (`E001`–`E007`, `E010`–`E011`, `E013`)**: valid JSON, top-level `mcpServers`/`servers` object, valid server entry types, `command` vs `url` presence, `args`/`headers`/`env` types, HTTP/HTTPS URL syntax.
+- **Executables & paths (`E008`, `E009`, `W002`, `W003`)**: missing executable paths, non-executable binaries, missing commands on `PATH`, broken local script paths in `args`.
+- **Secrets & env (`E012`, `W008`)**: detects hardcoded plaintext credentials (`sk-...`, `ghp_...`, `github_pat_...`, `xoxb-...`, `AKIA...`, `AIza...`, `glpat-...`, `npm_...`, `hf_...`, private keys, and high-entropy values in sensitive keys) across `env`, `headers`, and `args` while allowing `${VAR}` references; flags unbraced `$VAR` and empty secret values.
+- **Security & hygiene (`W001`, `W004`–`W007`, `W009`, `W010`)**: ambiguous `command` + `url`, overly broad root/home paths (`/` or `~`), permissive flags (`--no-sandbox`, `--allow-all`, etc.), unpinned `npx` packages, plaintext remote `http://` URLs, duplicate server names across files, and mismatched `transport`/`type`.
+
+### `mcplint budget <tools.json | ->`
+
+Audits an MCP `tools/list` JSON dump (accepts a raw tool array, `{"tools": [...]}`, JSON-RPC `{"result": {"tools": [...]}}`, or multi-server mappings) using a deterministic zero-dependency token estimator.
+
+| Flag | Description |
+| --- | --- |
+| `--max-tokens N` | Fail (`B005`, exit code `1`) if total estimated tokens exceed `N`. |
+| `--max-desc-tokens N` | Warn (`B001`) if any single tool description exceeds `N` tokens (default: `300`). |
+| `--format {text,json}` | Output format (default: `text`). |
+| `--strict` | Fail with exit code `2` when warnings are present. |
+
+**Checks performed:**
+- `B000` (error): unreadable file, invalid JSON, or unrecognized tool list format.
+- `B001` (warning): bloated tool description exceeding `--max-desc-tokens`.
+- `B002` (warning): missing or empty tool description.
+- `B003` (error): exact duplicate tool name.
+- `B004` (warning): ambiguous tool name collision after normalization (e.g. `get_user` vs `getUser`).
+- `B005` (error): total estimated token count exceeds `--max-tokens`.
+
+## Exit Codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Pass (no errors; warnings allowed unless `--strict` is set) |
+| `1` | One or more errors found (or `--max-tokens` budget exceeded) |
+| `2` | Warnings found while running with `--strict` |
+
+## License
+
+MIT — see [LICENSE](LICENSE).
