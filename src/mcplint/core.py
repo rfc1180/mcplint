@@ -79,6 +79,47 @@ class _ReportMixin:
         self.findings.append(Finding(code, severity, message, file, server, field, hint))
 
 
+_SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+_TOOL_INFO_URI = "https://github.com/rfc1180/mcplint"
+
+_RULE_DESCRIPTIONS: dict[str, str] = {
+    "E001": "Config file missing, unreadable, or invalid JSON",
+    "E002": "Top-level JSON value must be an object",
+    "E003": "Missing or invalid top-level mcpServers/servers object",
+    "E004": "Server entry must be a JSON object",
+    "E005": "Server must define either command or url",
+    "E006": "Invalid or empty stdio command",
+    "E007": "Invalid stdio args array",
+    "E008": "Executable path does not exist",
+    "E009": "Local file path in args does not exist",
+    "E010": "Invalid or missing HTTP/HTTPS server URL",
+    "E011": "Invalid HTTP headers mapping",
+    "E012": "Hardcoded secret or credential detected",
+    "E013": "Invalid env mapping",
+    "W001": "Ambiguous transport defining both command and url",
+    "W002": "Command path is not executable",
+    "W003": "Command not found on PATH",
+    "W004": "Overly broad filesystem path passed in args",
+    "W005": "Permissive security bypass flag in args",
+    "W006": "Unpinned npx package resolves latest on every run",
+    "W007": "Plaintext HTTP URL to non-local host",
+    "W008": "Unbraced or empty environment variable reference",
+    "W009": "Duplicate server name across config files",
+    "W010": "Mismatched or invalid transport/type field",
+}
+
+
+def _to_sarif_uri(file_str: str) -> str:
+    """Normalize a file path into a POSIX-style SARIF artifact URI."""
+    path = Path(file_str)
+    if path.is_absolute():
+        try:
+            return path.resolve().relative_to(Path.cwd().resolve()).as_posix()
+        except ValueError:
+            return path.as_posix()
+    return path.as_posix()
+
+
 @dataclass
 class CheckResult(_ReportMixin):
     files_checked: list[str] = field(default_factory=list)
@@ -90,6 +131,71 @@ class CheckResult(_ReportMixin):
             "servers_checked": self.servers_checked,
             "summary": {"errors": self.error_count, "warnings": self.warning_count},
             "findings": [f.to_dict() for f in self.findings],
+        }
+
+    def to_sarif(self, *, tool_version: str = "0.2.0") -> dict[str, Any]:
+        """Serialize check findings to SARIF 2.1.0 for GitHub Code Scanning."""
+        rules: list[dict[str, Any]] = []
+        seen_rules: set[str] = set()
+        results: list[dict[str, Any]] = []
+
+        for finding in self.findings:
+            level = "error" if finding.severity == Severity.ERROR else "warning"
+            if finding.code not in seen_rules:
+                seen_rules.add(finding.code)
+                rules.append({
+                    "id": finding.code,
+                    "shortDescription": {
+                        "text": _RULE_DESCRIPTIONS.get(finding.code, f"mcplint rule {finding.code}"),
+                    },
+                    "defaultConfiguration": {"level": level},
+                })
+
+            msg_text = f"{finding.message} Hint: {finding.hint}" if finding.hint else finding.message
+            entry: dict[str, Any] = {
+                "ruleId": finding.code,
+                "level": level,
+                "message": {"text": msg_text},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": _to_sarif_uri(finding.file)},
+                        }
+                    }
+                ],
+            }
+            if finding.server is not None or finding.field is not None:
+                fqn = ".".join(p for p in (finding.server, finding.field) if p)
+                entry["locations"][0]["logicalLocations"] = [
+                    {"name": finding.field or finding.server, "fullyQualifiedName": fqn, "kind": "member"}
+                ]
+            props: dict[str, str] = {}
+            if finding.server is not None:
+                props["server"] = finding.server
+            if finding.field is not None:
+                props["field"] = finding.field
+            if finding.hint is not None:
+                props["hint"] = finding.hint
+            if props:
+                entry["properties"] = props
+            results.append(entry)
+
+        return {
+            "$schema": _SARIF_SCHEMA,
+            "version": "2.1.0",
+            "runs": [
+                {
+                    "tool": {
+                        "driver": {
+                            "name": "mcplint",
+                            "version": tool_version,
+                            "informationUri": _TOOL_INFO_URI,
+                            "rules": rules,
+                        }
+                    },
+                    "results": results,
+                }
+            ],
         }
 
 

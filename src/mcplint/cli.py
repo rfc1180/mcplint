@@ -58,6 +58,8 @@ def _format_finding(finding: Finding, color: bool) -> list[str]:
 def format_check_result(result: CheckResult, *, fmt: str = "text", color: bool | None = None) -> str:
     if fmt == "json":
         return json.dumps(result.to_dict(), indent=2, ensure_ascii=False)
+    if fmt == "sarif":
+        return json.dumps(result.to_sarif(tool_version=__version__), indent=2, ensure_ascii=False)
 
     use_color = _supports_color() if color is None else color
     lines: list[str] = []
@@ -140,7 +142,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_check = sub.add_parser("check", help="Validate MCP config files (default command).")
     p_check.add_argument("paths", nargs="*", help="Config file paths (auto-discovers local configs if omitted).")
-    p_check.add_argument("--format", choices=("text", "json"), default="text", help="Output format (default: text).")
+    p_check.add_argument("--format", choices=("text", "json", "sarif"), default="text", help="Output format (default: text).")
     p_check.add_argument("--strict", action="store_true", help="Fail with exit code 2 when warnings are present.")
     p_check.add_argument("--no-path-check", action="store_true", help="Skip PATH lookup for bare stdio commands.")
 
