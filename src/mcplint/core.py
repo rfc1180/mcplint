@@ -243,6 +243,8 @@ DEFAULT_CONFIG_CANDIDATES: tuple[str, ...] = (
     "mcp.json",
     ".cursor/mcp.json",
     ".vscode/mcp.json",
+    ".windsurf/mcp.json",
+    ".codeium/windsurf/mcp_config.json",
     "claude_desktop_config.json",
 )
 
@@ -281,8 +283,8 @@ _SENSITIVE_KEY_RE = re.compile(
     r"(?:^|_)(?:api_?key|secret|token|password|passwd|private_?key|access_?key|client_?secret|auth_?token)(?:$|_)",
     re.IGNORECASE,
 )
-_ENV_BRACED_FULL = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}$")
-_ENV_BRACED_ANY = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}")
+_ENV_BRACED_FULL = re.compile(r"^\$\{(?:(?:env|input):)?[A-Za-z_][A-Za-z0-9_.-]*(?::-[^}]*)?\}$")
+_ENV_BRACED_ANY = re.compile(r"\$\{(?:(?:env|input):)?[A-Za-z_][A-Za-z0-9_.-]*(?::-[^}]*)?\}")
 _ENV_UNBRACED = re.compile(r"^\$[A-Za-z_][A-Za-z0-9_]*$")
 
 _PLACEHOLDERS = frozenset({
@@ -579,7 +581,7 @@ def run_check(paths: list[Path] | None = None, *, check_path: bool = True) -> Ch
         res = CheckResult()
         res.add(
             "E001", Severity.ERROR, "No MCP config files found in the current directory.", ".",
-            hint="Pass explicit config paths or create .mcp.json / .cursor/mcp.json.",
+            hint="Pass explicit config paths or create .mcp.json, .cursor/mcp.json, .vscode/mcp.json, or .windsurf/mcp.json.",
         )
         return res
     return check_configs(targets, check_path=check_path)

@@ -31,7 +31,11 @@ _TOP_FLAGS = frozenset({"-h", "--help", "--version"})
 
 
 def _supports_color() -> bool:
-    return os.environ.get("NO_COLOR") is None and hasattr(sys.stdout, "isatty") and sys.stdout.isatty()
+    if os.environ.get("NO_COLOR"):
+        return False
+    if os.environ.get("TERM", "").lower() == "dumb":
+        return False
+    return hasattr(sys.stdout, "isatty") and sys.stdout.isatty()
 
 
 def _paint(text: str, code: str, enabled: bool) -> str:
