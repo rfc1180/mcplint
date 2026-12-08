@@ -1,5 +1,8 @@
 # mcplint
 
+[![CI](https://github.com/rfc1180/mcplint/actions/workflows/ci.yml/badge.svg)](https://github.com/rfc1180/mcplint/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Zero-dependency Python CLI linter and token-budget auditor for [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server configurations and `tools/list` schemas.
 
 ```text
@@ -41,6 +44,10 @@ WARN  3 tool(s), 621 / 2000 tokens — 0 error(s), 1 warning(s).
 Requires Python 3.10+ (standard library only, zero runtime dependencies):
 
 ```bash
+# Try instantly without installing (requires uv)
+uvx --from git+https://github.com/rfc1180/mcplint.git mcplint --help
+
+# Or install permanently
 pip install git+https://github.com/rfc1180/mcplint.git
 ```
 
@@ -117,6 +124,11 @@ Runs a built-in zero-dependency MCP stdio server exposing `mcplint_check` and `m
 | `0` | Pass (no errors; warnings allowed unless `--strict` is set) |
 | `1` | One or more errors found (or `--max-tokens` budget exceeded) |
 | `2` | Warnings found while running with `--strict` |
+
+## Related
+
+- [tokencut](https://github.com/rfc1180/tokencut) — codebase LLM token-weight & context budget profiler
+- [patchlens](https://github.com/rfc1180/patchlens) — local & Grok-powered git diff reviewer
 
 ## License
 
